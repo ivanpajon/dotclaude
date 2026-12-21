@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { AgentRow, AgentStatus, AgentUsage, Control, ControlItem, Draft, Idle, LogEntry, Override, RunOutcome, WorkflowMeta } from '../types'
+import type { AgentRow, AgentStatus, AgentUsage, Control, ControlItem, Draft, Idle, LogEntry, Override, RunOutcome, TokenCounts, WorkflowMeta } from '../types'
 import { activity, fromLog, fromMessages, literalTildes, Reader, step, summary } from './transcript'
 import type { Transcript } from './transcript'
 
@@ -74,28 +74,35 @@ const finishedOpen = atom({ plugin: 'workflow-monitor', key: 'finishedOpen' } as
 const sessionDir = atom({ plugin: 'workflow-monitor', key: 'sessionDir' } as const, null as string | null)
 
 // USD per million tokens: [input, output, cache write (5 min), cache read].
-// Anthropic first-party list prices, 2026-11. Longer keys first: matched by substring.
+// Anthropic first-party list prices, 2026-12. Longer keys first: matched by substring.
 const PRICES: [string, [number, number, number, number]][] = [
   ['fable-5-2', [8, 40, 10, 0.2]],
   ['mythos-5-2', [8, 40, 10, 0.2]],
   ['fable-5-1', [10, 50, 12.5, 0.25]],
   ['mythos-5-1', [10, 50, 12.5, 0.25]],
   ['fable-5', [10, 50, 12.5, 1]],
+  ['opus-5-6', [4, 20, 5, 0.2]],
   ['opus-5-5', [4, 20, 5, 0.2]],
   ['opus-5', [5, 25, 6.25, 0.5]],
   ['opus-4', [5, 25, 6.25, 0.5]],
+  ['sonnet-5-6', [2, 10, 2.5, 0.1]],
+  ['sonnet-5-5', [2, 10, 2.5, 0.1]],
   ['sonnet-5', [2, 10, 2.5, 0.2]],
   ['sonnet-4', [3, 15, 3.75, 0.3]],
   ['haiku-5', [0.1, 0.5, 0.125, 0.01]],
   ['haiku-4', [1, 5, 1.25, 0.1]],
 ]
+// A request whose prompt (cache reads and writes included) is over this pays LONG_PRICES, on the
+// models that have them.
+const LONG_PROMPT = 100_000
+const LONG_PRICES: typeof PRICES = [['haiku-5-5', [0.5, 2.5, 0.625, 0.05]]]
 
 // What the editors offer. `inherit` keeps whatever the agent would have used.
 const MODEL_OPTIONS = [
   { value: 'inherit', label: 'Inherit' },
   { value: 'claude-fable-5-2', label: 'Fable 5.2' },
-  { value: 'claude-opus-5-5', label: 'Opus 5.5' },
-  { value: 'claude-sonnet-5-5', label: 'Sonnet 5.5' },
+  { value: 'claude-opus-5-6', label: 'Opus 5.6' },
+  { value: 'claude-sonnet-5-6', label: 'Sonnet 5.6' },
   { value: 'claude-haiku-5-5', label: 'Haiku 5.5' },
 ]
 const EFFORT_OPTIONS = [
@@ -107,7 +114,7 @@ const EFFORT_OPTIONS = [
   { value: 'max', label: 'Max' },
 ]
 
-const ZERO: AgentUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
+const ZERO: TokenCounts = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
 
 // Running is blue, as in Claude Code's own workflow view. Paused is amber; stopped is a neutral
 // grey, apart from both paused and failed: ended on purpose, not gone wrong.
@@ -154,7 +161,7 @@ function look(r: AgentRow, c: Control | undefined): [string, string] {
 }
 
 // Column widths, shared by the header row and every agent row so they line up, each the widest its
-// values run to: "Sonnet 5.5", "Extra high", "999.9k", "9h 59m 59s", "$12.34". The row button's label
+// values run to: "Sonnet 5.6", "Extra high", "999.9k", "9h 59m 59s", "$12.34". The row button's label
 // is three cells; a surface that draws native buttons adds its own chrome round it, which a
 // three-cell column cuts down to "…", so it gets `nativeGear`.
 const W = { glyph: 2, model: 10, effort: 10, tokens: 7, time: 10, cost: 7, gear: 3, nativeGear: 6 }
@@ -167,10 +174,13 @@ const CARD_X = 4
 const LABEL_MIN = 12
 
 function costOf(model: string, u: AgentUsage): number | undefined {
-  const hit = PRICES.find(([key]) => model.includes(key))
-  if (!hit) return undefined
-  const [i, o, w, r] = hit[1]
-  return (u.input * i + u.output * o + u.cacheWrite * w + u.cacheRead * r) / 1e6
+  const of = (table: typeof PRICES) => table.find(([key]) => model.includes(key))?.[1]
+  const at = ([i, o, w, r]: [number, number, number, number], t: TokenCounts) =>
+    (t.input * i + t.output * o + t.cacheWrite * w + t.cacheRead * r) / 1e6
+  const base = of(PRICES)
+  if (!base) return undefined
+  const long = of(LONG_PRICES)
+  return at(base, u) + (long && u.long ? at(long, u.long) - at(base, u.long) : 0)
 }
 
 function shortModel(model: string): string {
@@ -213,12 +223,19 @@ const effortColor = (e?: string) => (e === 'max' ? 'error' : e === 'xhigh' ? XHI
 
 type ApiUsage = { input_tokens: number; output_tokens: number; cache_read_input_tokens: number; cache_creation_input_tokens: number }
 
-const addUsage = (a: AgentUsage, u: ApiUsage): AgentUsage => ({
+const addUsage = (a: TokenCounts, u: ApiUsage): TokenCounts => ({
   input: a.input + u.input_tokens,
   output: a.output + u.output_tokens,
   cacheRead: a.cacheRead + u.cache_read_input_tokens,
   cacheWrite: a.cacheWrite + u.cache_creation_input_tokens,
 })
+
+// One model request's usage added, kept apart too when its prompt is a long one.
+const addRequest = (a: AgentUsage, u: ApiUsage): AgentUsage => {
+  const isLong = u.input_tokens + u.cache_read_input_tokens + u.cache_creation_input_tokens > LONG_PROMPT
+  const long = isLong ? addUsage(a.long ?? ZERO, u) : a.long
+  return { ...addUsage(a, u), ...(long && { long }) }
+}
 
 const totalTokens = (u: AgentUsage) => u.input + u.output + u.cacheRead + u.cacheWrite
 
@@ -1108,14 +1125,14 @@ function demoSeed(t: number): { rows: AgentRow[]; logs: Record<string, LogEntry[
   })
   const wf = 'wf_demo'
   const rows = [
-    row(1, 'investigate:payment-flow', 'claude-opus-5-5', 'high', 'done', 240, 95, 6200, wf),
-    row(2, 'investigate:cart-state', 'claude-sonnet-5-5', 'medium', 'done', 238, 70, 4100, wf),
+    row(1, 'investigate:payment-flow', 'claude-opus-5-6', 'high', 'done', 240, 95, 6200, wf),
+    row(2, 'investigate:cart-state', 'claude-sonnet-5-6', 'medium', 'done', 238, 70, 4100, wf),
     row(3, 'investigate:analytics-events', 'claude-haiku-5-5', 'low', 'failed', 236, 40, 900, wf),
-    row(4, 'design:api-contract', 'claude-opus-5-5', 'max', 'running', 120, undefined, 3900, wf),
-    row(5, 'design:ui-components', 'claude-sonnet-5-5', 'medium', 'running', 118, undefined, 2800, wf),
-    row(6, 'design:migration-plan', 'claude-sonnet-5-5', 'high', 'running', 115, undefined, 2100, wf),
+    row(4, 'design:api-contract', 'claude-opus-5-6', 'max', 'running', 120, undefined, 3900, wf),
+    row(5, 'design:ui-components', 'claude-sonnet-5-6', 'medium', 'running', 118, undefined, 2800, wf),
+    row(6, 'design:migration-plan', 'claude-sonnet-5-6', 'high', 'running', 115, undefined, 2100, wf),
     row(7, 'review:accessibility', 'claude-haiku-5-5', 'low', 'stopped', 60, 25, 700, wf),
-    row(8, 'review:performance', 'claude-opus-5-5', 'xhigh', 'running', 55, undefined, 1500, wf),
+    row(8, 'review:performance', 'claude-opus-5-6', 'xhigh', 'running', 55, undefined, 1500, wf),
     row(9, 'Map the checkout module', 'claude-haiku-5-5', 'low', 'running', 30, undefined, 800),
   ]
   // The paused one has been paused for 20s: its time stands still from there.
@@ -1465,7 +1482,7 @@ export const register: Register = on => {
     const activeAt = await $.clock.now()
     progress.set(id, activeAt)
     await update($, agents, list =>
-      list.map(a => (a.id === id ? { ...a, steps: a.steps + 1, activeAt, usage: usage ? addUsage(a.usage, usage) : a.usage } : a)),
+      list.map(a => (a.id === id ? { ...a, steps: a.steps + 1, activeAt, usage: usage ? addRequest(a.usage, usage) : a.usage } : a)),
     )
 
     return result
@@ -1495,7 +1512,8 @@ export const register: Register = on => {
       const list = await update($, agents, all =>
         all.map(a => {
           if (a.id !== id) return a
-          // Steps already counted each request; fall back to the turn's total if none reported.
+          // Steps already counted each request; fall back to the turn's total if none reported. It
+          // doesn't say how long each prompt was, so it is priced as short ones.
           const counted = totalTokens(a.usage) > 0
           const usage = !counted && e.usage ? addUsage(ZERO, e.usage) : a.usage
           return a.retriedBy ? { ...a, usage } : { ...settle(a), status, endedAt, ...outside, usage }
@@ -2101,7 +2119,7 @@ export const register: Register = on => {
       ? { backgroundColor: CARD_FILL, paddingX: 2, paddingY: 1, borderStyle: 'round', borderColor: CLEAR }
       : { borderStyle: 'round', borderDimColor: true, paddingX: 1 }
 
-    // Its model and effort, as Claude Code's own view starts ("Model Opus 5.5"); and while it runs
+    // Its model and effort, as Claude Code's own view starts ("Model Opus 5.6"); and while it runs
     // Pause and Stop, or once over, how it ended.
     const effortHue = over ? undefined : effortColor(r.effort)
     const ended = r.status === 'done' ? 'Completed' : r.status === 'failed' ? 'Failed' : 'Stopped'
