@@ -47,7 +47,7 @@ A card stays unfolded while its group is still going: agents working, paused or 
 |---|---|
 | Status | ● working · ⏸ paused · ⏹ stopped · ✓ done · ✗ failed. A finished agent's row is dimmed, with a grey ✓ |
 | Agent | The agent's label, cut short with "…" when space runs out |
-| Model | `Opus 5.5`, `Sonnet 5.5`, … |
+| Model | `Opus 5.6`, `Sonnet 5.6`, … |
 | Effort | `Low`, `Medium`, `High`, `Extra high` (in orange while the agent runs), `Max` (in red while the agent runs) |
 | Tokens | Input, output and cache tokens together |
 | Time | Elapsed time, counting live; paused time is left out |
@@ -125,7 +125,7 @@ If an archived workflow starts another agent, its card comes back by itself. Arc
 
 ## Cost
 
-Cost is an estimate from Anthropic's list prices per million tokens (input, output, cache write, cache read), matched by model. It shows what the tokens would cost on the API; on a subscription plan it isn't what you are billed. Models it doesn't know show `—`. The prices live in `PRICES` in [`hooks/register.tsx`](hooks/register.tsx).
+Cost is an estimate from Anthropic's list prices per million tokens (input, output, cache write, cache read), matched by model. It shows what the tokens would cost on the API; on a subscription plan it isn't what you are billed. Models it doesn't know show `—`. Haiku 5.5 costs five times more for a request whose prompt is over 100,000 tokens, cache included, and each request is priced that way. The prices live in `PRICES` and `LONG_PRICES` in [`hooks/register.tsx`](hooks/register.tsx).
 
 ## Notes and limits
 

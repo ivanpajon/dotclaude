@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 
 const SURFACES = ['terminal', 'desktop'] as const
-const USAGE = { input_tokens: 1000, output_tokens: 2000, cache_read_input_tokens: 10000, cache_creation_input_tokens: 0, model: 'claude-opus-5-5' }
+const USAGE = { input_tokens: 1000, output_tokens: 2000, cache_read_input_tokens: 10000, cache_creation_input_tokens: 0, model: 'claude-opus-5-6' }
 const SCRIPT = `export const meta = {
   name: 'store-switch-design',
   description: 'Investigate and design fixes',
@@ -33,7 +33,7 @@ test('tracks a workflow agent, applies overrides, and pauses, stops and inspects
   const sent: { model: string; effort?: unknown }[] = []
   on('clock.now', () => ({ value: (clock += 500) }))
   on('process.run', NAP)
-  on('agent.spawn', () => ({ model: 'claude-opus-5-5', agentId: `agent-${++n}` }))
+  on('agent.spawn', () => ({ model: 'claude-opus-5-6', agentId: `agent-${++n}` }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   const ran: string[] = []
   let releaseSlow = () => {}
@@ -57,14 +57,14 @@ test('tracks a workflow agent, applies overrides, and pauses, stops and inspects
   await $.tool.call({ tool: 'Workflow', tool_use_id: 'toolu_wf', input: { script: SCRIPT } })
   const spawn = (index: number, description: string) => $.agent.spawn({
     tool_use_id: 'toolu_wf', prompt: 'p', description, subagentType: 'general-purpose',
-    provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-5', background: false, fork: false,
+    provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-6', background: false, fork: false,
     workflow: { runId: 'wf_test1', agentIndex: index },
   })
   await spawn(1, 'investigate:detail-pages')
   await spawn(2, 'critique:detail-pages')
 
   const step = async (agentId: string, index: number) => {
-    const stream = $.turn.step({ turnId: `t-${agentId}`, index, model: 'claude-opus-5-5', effort: 'high', messageCount: 1, agentId })
+    const stream = $.turn.step({ turnId: `t-${agentId}`, index, model: 'claude-opus-5-6', effort: 'high', messageCount: 1, agentId })
     let answer = ''
     // A stop chunk ends the reply; a cut request may still be winding down beneath it.
     const it = stream[Symbol.asyncIterator]()
@@ -86,7 +86,7 @@ test('tracks a workflow agent, applies overrides, and pauses, stops and inspects
     expect(await pane.find({ text: 'Investigate' })).toBeTruthy()
     expect(await pane.find({ text: 'Critique' })).toBeTruthy()
     expect(await pane.find({ text: /investigate:detail-pages/ })).toBeTruthy()
-    expect(await pane.find({ text: 'Opus 5.5' })).toBeTruthy()
+    expect(await pane.find({ text: 'Opus 5.6' })).toBeTruthy()
     // 1000 in × $4 + 2000 out × $20 + 10000 cache read × $0.20, per million = $0.046
     expect(await pane.find({ text: '$0.046' })).toBeTruthy()
     await pane.unmount()
@@ -97,7 +97,7 @@ test('tracks a workflow agent, applies overrides, and pauses, stops and inspects
     const narrow = { ...props, bodyColumns: 44 }
     const pane = await $.ui.mount({ plugin: 'workflow-monitor', surface, component: 'Pane', requestId: 'workflow-monitor', props: narrow, viewport: { columns: 44, rows: 40 } })
     expect(await pane.find({ text: /investigate:detail-pages/ })).toBeTruthy()
-    expect(await pane.find({ text: 'Opus 5.5' })).toBeTruthy()
+    expect(await pane.find({ text: 'Opus 5.6' })).toBeTruthy()
     expect(await pane.find({ text: '$0.046' })).toBeTruthy()
     await pane.unmount()
   }
@@ -111,7 +111,7 @@ test('tracks a workflow agent, applies overrides, and pauses, stops and inspects
   await pane.press({ key: 'done-agent-2' })
   await step('agent-2', 0)
   expect(sent.at(-1)).toEqual({ model: 'claude-haiku-5-5', effort: 'low' })
-  expect(sent[0]).toEqual({ model: 'claude-opus-5-5', effort: 'high' })
+  expect(sent[0]).toEqual({ model: 'claude-opus-5-6', effort: 'high' })
   expect(await pane.find({ text: 'Haiku 5.5' })).toBeTruthy()
   // Max is offered too, and applies like the rest.
   await pane.press({ key: 'gear-agent-2' })
@@ -231,12 +231,12 @@ test('/workflow-monitor demo loads sample agents that honour Stop', async ($, on
 test('an elapsed time counts up: by itself on the terminal, on the hooks\' clock on the desktop', async ($, on) => {
   const clock = mock.clock(on, { now: 5_000_000 })
   on('ui.open', () => ({ value: { isPlaced: true } }))
-  on('agent.spawn', () => ({ model: 'claude-opus-5-5', agentId: 'agent-t' }))
+  on('agent.spawn', () => ({ model: 'claude-opus-5-6', agentId: 'agent-t' }))
   on('command.register', () => ({ value: { command: 'workflow-monitor' } }))
   on('session.start', (_$, e) => ({ cwd: e.cwd }))
   await $.agent.spawn({
     tool_use_id: 'toolu_t', prompt: 'p', description: 'Timed agent', subagentType: 'Explore',
-    provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-5', background: false, fork: false,
+    provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-6', background: false, fork: false,
   })
   const props = { title: 'Workflows', isFocused: false, bodyColumns: 110 }
   const mount = (surface: typeof SURFACES[number]) =>
@@ -282,12 +282,12 @@ test('paused and stopped agents stop counting, and a workflow with none working 
   on('command.register', () => ({ value: { command: 'workflow-monitor' } }))
   on('session.start', (_$, e) => ({ cwd: e.cwd }))
   on('tool.call', () => ({ result: 'launched' }))
-  on('agent.spawn', () => ({ model: 'claude-opus-5-5', agentId: `agent-p${++n}` }))
+  on('agent.spawn', () => ({ model: 'claude-opus-5-6', agentId: `agent-p${++n}` }))
   await $.tool.call({ tool: 'Workflow', tool_use_id: 'toolu_p', input: { script: SCRIPT } })
   for (const index of [1, 2]) {
     await $.agent.spawn({
       tool_use_id: 'toolu_p', prompt: 'p', description: `investigate:part-${index}`, subagentType: 'general-purpose',
-      provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-5', background: false, fork: false,
+      provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-6', background: false, fork: false,
       workflow: { runId: 'wf_p', agentIndex: index },
     })
   }
@@ -347,7 +347,7 @@ test('paused and stopped agents stop counting, and a workflow with none working 
   expect(await pane.find({ text: /stopping…/ })).toBeTruthy()
   const answer = await Promise.race([
     (async () => {
-      const stream = $.turn.step({ turnId: 't-p2', index: 0, model: 'claude-opus-5-5', effort: 'high', messageCount: 1, agentId: 'agent-p2' })
+      const stream = $.turn.step({ turnId: 't-p2', index: 0, model: 'claude-opus-5-6', effort: 'high', messageCount: 1, agentId: 'agent-p2' })
       let text = ''
       for await (const c of stream) if (c.kind === 'text') text += c.text
       return text
@@ -363,7 +363,7 @@ test('a setting from the pane turns purple only the cells it changed, and leaves
   on('clock.now', () => ({ value: 9_500_000 }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('tool.call', () => ({ result: 'launched' }))
-  on('agent.spawn', () => ({ model: 'claude-opus-5-5', agentId: `agent-h${++n}` }))
+  on('agent.spawn', () => ({ model: 'claude-opus-5-6', agentId: `agent-h${++n}` }))
   const sent: { model: string; effort?: unknown }[] = []
   on('turn.step', async function* (_$, e) {
     sent.push({ model: e.model, effort: e.effort })
@@ -374,12 +374,12 @@ test('a setting from the pane turns purple only the cells it changed, and leaves
   for (const index of [1, 2]) {
     await $.agent.spawn({
       tool_use_id: 'toolu_h', prompt: 'p', description: `investigate:part-${index}`, subagentType: 'general-purpose',
-      provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-5', background: false, fork: false,
+      provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-6', background: false, fork: false,
       workflow: { runId: 'wf_h', agentIndex: index },
     })
   }
   const step = async (agentId: string, index: number) => {
-    const stream = $.turn.step({ turnId: `t-${agentId}`, index, model: 'claude-opus-5-5', effort: 'high', messageCount: 1, agentId })
+    const stream = $.turn.step({ turnId: `t-${agentId}`, index, model: 'claude-opus-5-6', effort: 'high', messageCount: 1, agentId })
     for await (const _ of stream) { /* drain */ }
     await stream.result
   }
@@ -405,7 +405,7 @@ test('a setting from the pane turns purple only the cells it changed, and leaves
     expect((await pane.find({ key: 'gear-group-wf_h' }))?.props.label).toBe('⚙')
     // Each agent's Effort is purple; its Model, left as it was, is not.
     expect(await hues(pane, 'Low')).toEqual(['merged', 'merged'])
-    expect(await hues(pane, 'Opus 5.5')).toEqual([undefined, undefined])
+    expect(await hues(pane, 'Opus 5.6')).toEqual([undefined, undefined])
     await pane.unmount()
   }
 
@@ -422,7 +422,7 @@ test('a setting from the pane turns purple only the cells it changed, and leaves
     const pane = await mount(surface)
     expect((await pane.find({ key: 'gear-agent-h1' }))?.props.label).toBe('\u00a0⚙\u00a0')
     expect(await hues(pane, 'Haiku 5.5')).toEqual(['merged'])
-    expect(await hues(pane, 'Opus 5.5')).toEqual([undefined])
+    expect(await hues(pane, 'Opus 5.6')).toEqual([undefined])
     expect(await hues(pane, 'Low')).toEqual(['merged', 'merged'])
     await pane.unmount()
   }
@@ -438,7 +438,7 @@ test('a setting from the pane turns purple only the cells it changed, and leaves
   await term3.unmount()
   for (const surface of SURFACES) {
     const pane = await mount(surface)
-    expect(await hues(pane, 'Opus 5.5')).toEqual([undefined, undefined])
+    expect(await hues(pane, 'Opus 5.6')).toEqual([undefined, undefined])
     expect(await hues(pane, 'High')).toEqual([undefined, undefined])
     expect(await pane.find({ text: 'Haiku 5.5' })).toBeFalsy()
     expect(await pane.find({ text: 'Low' })).toBeFalsy()
@@ -446,7 +446,7 @@ test('a setting from the pane turns purple only the cells it changed, and leaves
   }
   // And their next requests go as their own.
   await step('agent-h1', 2)
-  expect(sent.at(-1)).toEqual({ model: 'claude-opus-5-5', effort: 'high' })
+  expect(sent.at(-1)).toEqual({ model: 'claude-opus-5-6', effort: 'high' })
 
   // A pick made after an agent's last request never reached it: once it ends, its row shows what that
   // request went out with (Low, from its card, at its first request), not the pick; and in grey, like
@@ -463,8 +463,8 @@ test('a setting from the pane turns purple only the cells it changed, and leaves
     const pane = await mount(surface)
     const drawn = async (text: string) => (await pane.findAll({ text })).filter(x => x.type === 'Text').map(x => [x.props.color, !!x.props.dimColor])
     expect(await drawn('Low')).toEqual([[undefined, true]])
-    // Opus 5.5 for both: agent-h1 still running, in its plain color; agent-h2 over, dim.
-    expect(await drawn('Opus 5.5')).toEqual([[undefined, false], [undefined, true]])
+    // Opus 5.6 for both: agent-h1 still running, in its plain color; agent-h2 over, dim.
+    expect(await drawn('Opus 5.6')).toEqual([[undefined, false], [undefined, true]])
     await pane.unmount()
   }
 })
@@ -474,7 +474,7 @@ test('a pick in a settings panel waits for Done, and closing the panel any other
   on('clock.now', () => ({ value: 9_500_000 }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('tool.call', () => ({ result: 'launched' }))
-  on('agent.spawn', () => ({ model: 'claude-opus-5-5', agentId: `agent-p${++n}` }))
+  on('agent.spawn', () => ({ model: 'claude-opus-5-6', agentId: `agent-p${++n}` }))
   const sent: { model: string; effort?: unknown }[] = []
   on('turn.step', async function* (_$, e) {
     sent.push({ model: e.model, effort: e.effort })
@@ -483,11 +483,11 @@ test('a pick in a settings panel waits for Done, and closing the panel any other
   await $.tool.call({ tool: 'Workflow', tool_use_id: 'toolu_p', input: { script: SCRIPT } })
   await $.agent.spawn({
     tool_use_id: 'toolu_p', prompt: 'p', description: 'investigate:part-1', subagentType: 'general-purpose',
-    provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-5', background: false, fork: false,
+    provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-6', background: false, fork: false,
     workflow: { runId: 'wf_p', agentIndex: 1 },
   })
   const step = async (index: number) => {
-    const stream = $.turn.step({ turnId: 't-agent-p1', index, model: 'claude-opus-5-5', effort: 'high', messageCount: 1, agentId: 'agent-p1' })
+    const stream = $.turn.step({ turnId: 't-agent-p1', index, model: 'claude-opus-5-6', effort: 'high', messageCount: 1, agentId: 'agent-p1' })
     for await (const _ of stream) { /* drain */ }
     await stream.result
   }
@@ -505,9 +505,9 @@ test('a pick in a settings panel waits for Done, and closing the panel any other
   expect(await value('model-agent-p1')).toBe('claude-haiku-5-5')
   expect(await value('effort-agent-p1')).toBe('low')
   expect(await hues('Haiku 5.5')).toEqual([])
-  expect(await hues('Opus 5.5')).toEqual([undefined])
+  expect(await hues('Opus 5.6')).toEqual([undefined])
   await step(0)
-  expect(sent.at(-1)).toEqual({ model: 'claude-opus-5-5', effort: 'high' })
+  expect(sent.at(-1)).toEqual({ model: 'claude-opus-5-6', effort: 'high' })
 
   // Closed with its gear, the panel drops the picks: open again, it shows Inherit.
   await pane.press({ key: 'gear-agent-p1' })
@@ -522,7 +522,7 @@ test('a pick in a settings panel waits for Done, and closing the panel any other
   await pane.press({ key: 'gear-group-wf_p' })
   expect(await value('effort-group-wf_p')).toBe('inherit')
   await step(1)
-  expect(sent.at(-1)).toEqual({ model: 'claude-opus-5-5', effort: 'high' })
+  expect(sent.at(-1)).toEqual({ model: 'claude-opus-5-6', effort: 'high' })
 
   // Done sets the picks: purple in the row at once, and on the agent's next request.
   await pane.select({ key: 'effort-group-wf_p', value: 'low' })
@@ -530,7 +530,7 @@ test('a pick in a settings panel waits for Done, and closing the panel any other
   expect(await pane.find({ key: 'effort-group-wf_p' })).toBeFalsy()
   expect(await hues('Low')).toEqual(['merged'])
   await step(2)
-  expect(sent.at(-1)).toEqual({ model: 'claude-opus-5-5', effort: 'low' })
+  expect(sent.at(-1)).toEqual({ model: 'claude-opus-5-6', effort: 'low' })
 
   // A pick on what is set builds on it: Haiku on top keeps the card's Low, and Inherit there, once
   // Done sets it, brings back the agent's own.
@@ -545,7 +545,7 @@ test('a pick in a settings panel waits for Done, and closing the panel any other
   expect(await hues('Haiku 5.5')).toEqual(['merged'])
   await pane.press({ key: 'done-agent-p1' })
   expect(await hues('Haiku 5.5')).toEqual([])
-  expect(await hues('Opus 5.5')).toEqual([undefined])
+  expect(await hues('Opus 5.6')).toEqual([undefined])
   await pane.unmount()
 })
 
@@ -553,14 +553,14 @@ test('on the desktop the pickers are the surface\'s own Selects and apply the pi
   const sent: string[] = []
   on('clock.now', () => ({ value: 9_000_000 }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
-  on('agent.spawn', () => ({ model: 'claude-opus-5-5', agentId: 'agent-d' }))
+  on('agent.spawn', () => ({ model: 'claude-opus-5-6', agentId: 'agent-d' }))
   on('turn.step', async function* (_$, e) {
     sent.push(e.model)
     return { turnId: e.turnId, index: e.index, answer: 'ok', toolUses: [], stopReason: 'end_turn', usage: USAGE }
   })
   await $.agent.spawn({
     tool_use_id: 'toolu_d', prompt: 'p', description: 'Desktop agent', subagentType: 'Explore',
-    provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-5', background: false, fork: false,
+    provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-6', background: false, fork: false,
   })
   const props = { title: 'Workflows', isFocused: false, bodyColumns: 110 }
   const pane = await $.ui.mount({ plugin: 'workflow-monitor', surface: 'desktop', component: 'Pane', requestId: 'workflow-monitor', props, viewport: { columns: 110, rows: 40 } })
@@ -570,7 +570,7 @@ test('on the desktop the pickers are the surface\'s own Selects and apply the pi
   expect((await pane.find({ key: 'model-agent-d' }))?.props.value).toBe('claude-haiku-5-5')
   await pane.press({ key: 'done-agent-d' })
 
-  const stream = $.turn.step({ turnId: 't-d', index: 0, model: 'claude-opus-5-5', effort: 'high', messageCount: 1, agentId: 'agent-d' })
+  const stream = $.turn.step({ turnId: 't-d', index: 0, model: 'claude-opus-5-6', effort: 'high', messageCount: 1, agentId: 'agent-d' })
   for await (const _ of stream) { /* drain */ }
   await stream.result
   expect(sent).toEqual(['claude-haiku-5-5'])
@@ -585,7 +585,7 @@ test('a control keeps its press handle while the panes redraw around it', async 
   on('clock.now', () => ({ value: (clock += 100) }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('tool.call', () => ({ result: 'launched' }))
-  on('agent.spawn', () => ({ model: 'claude-opus-5-5', agentId: 'agent-k' }))
+  on('agent.spawn', () => ({ model: 'claude-opus-5-6', agentId: 'agent-k' }))
   on('turn.step', async function* (_$, e) {
     yield { kind: 'text', index: 0, text: 'Working on it.' }
     return { turnId: e.turnId, index: e.index, answer: 'ok', toolUses: [], stopReason: 'end_turn', usage: USAGE }
@@ -593,11 +593,11 @@ test('a control keeps its press handle while the panes redraw around it', async 
   await $.tool.call({ tool: 'Workflow', tool_use_id: 'toolu_k', input: { script: SCRIPT } })
   await $.agent.spawn({
     tool_use_id: 'toolu_k', prompt: 'p', description: 'investigate:kept', subagentType: 'general-purpose',
-    provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-5', background: false, fork: false,
+    provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-6', background: false, fork: false,
     workflow: { runId: 'wf_k', agentIndex: 1 },
   })
   const step = async (index: number) => {
-    const stream = $.turn.step({ turnId: 't-k', index, model: 'claude-opus-5-5', effort: 'high', messageCount: 1, agentId: 'agent-k' })
+    const stream = $.turn.step({ turnId: 't-k', index, model: 'claude-opus-5-6', effort: 'high', messageCount: 1, agentId: 'agent-k' })
     for await (const _ of stream) { /* drain */ }
     await stream.result
   }
@@ -670,14 +670,14 @@ test('finished cards close to Archived, come back, and can be removed for good',
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('ui.close', (_$, e, next) => (closed.push(e.id), next(e)))
   on('tool.call', () => ({ result: 'launched' }))
-  on('agent.spawn', () => ({ model: 'claude-opus-5-5', agentId: `agent-a${++n}` }))
+  on('agent.spawn', () => ({ model: 'claude-opus-5-6', agentId: `agent-a${++n}` }))
   on('turn.complete', () => ({ text: 'ok' }))
   on('prompt.submit', (_$, e) => ({ text: e.text }))
   await $.tool.call({ tool: 'Workflow', tool_use_id: 'toolu_a', input: { script: SCRIPT } })
   await $.tool.call({ tool: 'Workflow', tool_use_id: 'toolu_b', input: { script: SCRIPT.replace('store-switch-design', 'other-run') } })
   const spawn = (toolUseId: string, runId: string | undefined, index: number) => $.agent.spawn({
     tool_use_id: toolUseId, prompt: 'p', description: `investigate:part-${index}`, subagentType: 'general-purpose',
-    provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-5', background: false, fork: false,
+    provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-6', background: false, fork: false,
     ...(runId ? { workflow: { runId, agentIndex: index } } : {}),
   })
   const finish = (id: string) => $.turn.complete({ answer: 'ok', durationMs: 1000, isAborted: false, turnId: `t-${id}`, agentId: id, reason: 'answer' })
@@ -773,12 +773,12 @@ test('a group can sit on the board and under Archived at once, and starts afresh
   on('clock.now', () => ({ value: (clock += 100) }))
   on('ui.open', (_$, e) => (titles.push(e.title ?? ''), { value: { isPlaced: true } }))
   on('tool.call', () => ({ result: 'launched' }))
-  on('agent.spawn', () => ({ model: 'claude-opus-5-5', agentId: reuse ?? `agent-s${++n}` }))
+  on('agent.spawn', () => ({ model: 'claude-opus-5-6', agentId: reuse ?? `agent-s${++n}` }))
   on('turn.complete', () => ({ text: 'ok' }))
   await $.tool.call({ tool: 'Workflow', tool_use_id: 'toolu_r', input: { script: SCRIPT } })
   const spawn = (index: number, runId?: string) => $.agent.spawn({
     tool_use_id: runId ? 'toolu_r' : `toolu_s${index}`, prompt: 'p', description: `investigate:part-${index}`, subagentType: 'general-purpose',
-    provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-5', background: false, fork: false,
+    provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-6', background: false, fork: false,
     ...(runId ? { workflow: { runId, agentIndex: index } } : {}),
   })
   const finish = (id: string) => $.turn.complete({ answer: 'ok', durationMs: 1000, isAborted: false, turnId: `t-${id}`, agentId: id, reason: 'answer' })
@@ -851,12 +851,12 @@ test('/workflow-monitor clear and a fresh /workflow-monitor demo leave nothing o
   on('clock.now', () => ({ value: (clock += 100) }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('tool.call', () => ({ result: 'launched' }))
-  on('agent.spawn', () => ({ model: 'claude-opus-5-5', agentId: `agent-c${++n}` }))
+  on('agent.spawn', () => ({ model: 'claude-opus-5-6', agentId: `agent-c${++n}` }))
   on('turn.complete', () => ({ text: 'ok' }))
   await $.tool.call({ tool: 'Workflow', tool_use_id: 'toolu_c', input: { script: SCRIPT } })
   const spawn = (index: number, runId: string) => $.agent.spawn({
     tool_use_id: 'toolu_c', prompt: 'p', description: `investigate:part-${index}`, subagentType: 'general-purpose',
-    provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-5', background: false, fork: false,
+    provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-6', background: false, fork: false,
     workflow: { runId, agentIndex: index },
   })
   await spawn(1, 'wf_c') // agent-c1, finished and archived below
@@ -899,7 +899,7 @@ test('a card\'s status chip says where its group stands, at any width', { timeou
   const launches: Record<string, object> = {}
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('tool.call', (_$, e) => ({ result: launches[e.tool_use_id] ?? 'launched' }))
-  on('agent.spawn', () => ({ model: 'claude-opus-5-5', agentId: `agent-c${++n}` }))
+  on('agent.spawn', () => ({ model: 'claude-opus-5-6', agentId: `agent-c${++n}` }))
   on('turn.step', async function* (_$, e) {
     return { turnId: e.turnId, index: e.index, answer: 'ok', toolUses: [], stopReason: 'end_turn', usage: USAGE }
   })
@@ -911,7 +911,7 @@ test('a card\'s status chip says where its group stands, at any width', { timeou
   await $.session.start({ cwd: '.', surface: 'desktop', isInteractive: true })
   const spawn = (toolUseId: string, runId: string | undefined, index: number) => $.agent.spawn({
     tool_use_id: toolUseId, prompt: 'p', description: `investigate:part-${index}`, subagentType: 'general-purpose',
-    provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-5', background: false, fork: false,
+    provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-6', background: false, fork: false,
     ...(runId ? { workflow: { runId, agentIndex: index } } : {}),
   })
   const end = (id: string, reason: 'answer' | 'aborted' | 'error') =>
@@ -1303,7 +1303,7 @@ test('a workflow takes its name and phases from its launch, as the call\'s input
   const saved = 'C:/session/workflows/scripts/store-switch-design-wf_named.js'
   on('clock.now', () => ({ value: 30_000_000 }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
-  on('agent.spawn', () => ({ model: 'claude-opus-5-5', agentId: `agent-n${++n}` }))
+  on('agent.spawn', () => ({ model: 'claude-opus-5-6', agentId: `agent-n${++n}` }))
   on('fs.read', (_$, e) => {
     // The engine hands the path on as the platform spells it.
     if (e.path.replace(/\\/g, '/') !== saved) throw new Error(`ENOENT: ${e.path}`)
@@ -1317,7 +1317,7 @@ test('a workflow takes its name and phases from its launch, as the call\'s input
   }))
   const spawn = (toolUseId: string, runId: string) => $.agent.spawn({
     tool_use_id: toolUseId, prompt: 'p', description: 'critique:detail-pages', subagentType: 'general-purpose',
-    provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-5', background: false, fork: false,
+    provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-6', background: false, fork: false,
     workflow: { runId, agentIndex: 1 },
   })
   await $.tool.call({ tool: 'Workflow', tool_use_id: 'toolu_n', input: {} })
@@ -1363,7 +1363,7 @@ test('a pause outlasts a hook\'s 10-second budget, waiting on the host, and Resu
   mock.env(on, { OS: 'Windows_NT' })
   on('clock.now', () => ({ value: 45_000_000 }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
-  on('agent.spawn', () => ({ model: 'claude-opus-5-5', agentId: 'agent-h' }))
+  on('agent.spawn', () => ({ model: 'claude-opus-5-6', agentId: 'agent-h' }))
   on('tool.call', (_$, e) => (ran.push(e.tool), { result: 'ok' }))
   // Each wait on the host: a child that sleeps, here two seconds of real time.
   on('process.run', async (_$, e) => {
@@ -1373,7 +1373,7 @@ test('a pause outlasts a hook\'s 10-second budget, waiting on the host, and Resu
   })
   await $.agent.spawn({
     tool_use_id: 'toolu_h', prompt: 'p', description: 'Long task', subagentType: 'general-purpose',
-    provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-5', background: false, fork: false,
+    provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-6', background: false, fork: false,
   })
   const pane = await $.ui.mount({
     plugin: 'workflow-monitor', surface: 'terminal', component: 'Pane', requestId: 'workflow-monitor',
@@ -1405,7 +1405,7 @@ test('a pause that can\'t wait on the host is lifted, saying so, instead of seem
   mock.env(on, { OS: 'Windows_NT' })
   on('clock.now', () => ({ value: 46_000_000 }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
-  on('agent.spawn', () => ({ model: 'claude-opus-5-5', agentId: 'agent-n' }))
+  on('agent.spawn', () => ({ model: 'claude-opus-5-6', agentId: 'agent-n' }))
   on('tool.call', (_$, e) => (ran.push(e.tool), { result: 'ok' }))
   // Neither way to wait will start.
   on('process.run', (_$, e) => {
@@ -1414,7 +1414,7 @@ test('a pause that can\'t wait on the host is lifted, saying so, instead of seem
   })
   await $.agent.spawn({
     tool_use_id: 'toolu_n', prompt: 'p', description: 'Long task', subagentType: 'general-purpose',
-    provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-5', background: false, fork: false,
+    provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-6', background: false, fork: false,
   })
   const props = { title: 'Workflows', isFocused: false, bodyColumns: 110 }
   const viewport = { columns: 110, rows: 40 }
@@ -1439,7 +1439,7 @@ test('agents it didn\'t see start join their cards: a stalled agent\'s retry, an
   const clock = mock.clock(on, { now: 50_000_000 })
   let n = 0
   on('ui.open', () => ({ value: { isPlaced: true } }))
-  on('agent.spawn', () => ({ model: 'claude-opus-5-5', agentId: `agent-r${++n}` }))
+  on('agent.spawn', () => ({ model: 'claude-opus-5-6', agentId: `agent-r${++n}` }))
   on('turn.step', async function* (_$, e) {
     return { turnId: e.turnId, index: e.index, answer: 'ok', toolUses: [], stopReason: 'end_turn', usage: USAGE }
   })
@@ -1466,7 +1466,7 @@ test('agents it didn\'t see start join their cards: a stalled agent\'s retry, an
       : 'ok',
   }))
   const step = async (agentId: string) => {
-    const stream = $.turn.step({ turnId: `t-${agentId}`, index: 0, model: 'claude-opus-5-5', effort: 'high', messageCount: 1, agentId })
+    const stream = $.turn.step({ turnId: `t-${agentId}`, index: 0, model: 'claude-opus-5-6', effort: 'high', messageCount: 1, agentId })
     for await (const _ of stream) { /* read on */ }
   }
   const meta = (description: string) => JSON.stringify({ agentType: 'workflow-subagent', description, workflowPhase: 'Investigate', spawnDepth: 1 })
@@ -1477,7 +1477,7 @@ test('agents it didn\'t see start join their cards: a stalled agent\'s retry, an
   await $.tool.call({ tool: 'Workflow', tool_use_id: 'toolu_r', input: {} })
   await $.agent.spawn({
     tool_use_id: 'toolu_r', prompt: 'p', description: 'investigate:payments', subagentType: 'general-purpose',
-    provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-5', background: false, fork: false,
+    provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-6', background: false, fork: false,
     workflow: { runId: 'wf_r', agentIndex: 1 },
   })
   files[`${dir}/subagents/workflows/wf_r/agent-agent-r1.meta.json`] = meta('investigate:payments')
@@ -1596,7 +1596,7 @@ test('with no Workflow launch naming the session\'s folder, it finds it by the s
   })
 
   // A subagent already running when the monitor loaded joins at its next request.
-  for await (const _ of $.turn.step({ turnId: 't-p1', index: 0, model: 'claude-opus-5-5', effort: 'high', messageCount: 1, agentId: 'agent-p1' })) { /* read on */ }
+  for await (const _ of $.turn.step({ turnId: 't-p1', index: 0, model: 'claude-opus-5-6', effort: 'high', messageCount: 1, agentId: 'agent-p1' })) { /* read on */ }
   const pane = await $.ui.mount({ plugin: 'workflow-monitor', surface: 'desktop', component: 'Pane', requestId: 'workflow-monitor', props: { title: 'Workflows', isFocused: false, bodyColumns: 110 }, viewport: { columns: 110, rows: 40 } })
   expect(await pane.find({ text: /Map the checkout module/ })).toBeTruthy()
   await pane.unmount()
@@ -1610,7 +1610,7 @@ test('Inspect reads an agent\'s own transcript, as Claude Code\'s own view draws
   const closed: string[] = []
   on('ui.open', (_$, e) => (titles.push(e.title ?? ''), opened.push(e.id), { value: { isPlaced: true } }))
   on('ui.close', (_$, e, next) => (closed.push(e.id), next(e)))
-  on('agent.spawn', () => ({ model: 'claude-opus-5-5', agentId: `agent-t${++n}` }))
+  on('agent.spawn', () => ({ model: 'claude-opus-5-6', agentId: `agent-t${++n}` }))
   on('turn.complete', () => ({ text: 'ok' }))
   on('turn.step', async function* (_$, e) {
     return { turnId: e.turnId, index: e.index, answer: 'ok', toolUses: [], stopReason: 'end_turn', usage: USAGE }
@@ -1670,7 +1670,7 @@ phase('Extract')`
   files[`${dir}/subagents/workflows/wf_t/agent-agent-t1.meta.json`] = JSON.stringify({ agentType: 'workflow-subagent', description: 'spec:view', workflowPhase: 'Extract' })
   await $.agent.spawn({
     tool_use_id: 'toolu_t', prompt: 'p', description: 'spec:view', subagentType: 'general-purpose',
-    provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-5', background: false, fork: false,
+    provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-6', background: false, fork: false,
     workflow: { runId: 'wf_t', agentIndex: 1 },
   })
   const viewport = { columns: 110, rows: 60 }
@@ -1726,7 +1726,7 @@ phase('Extract')`
   // The rest of its work, drawn at the next redraw (a press below).
   write(...work)
   // Its model and effort; Pause and Stop while it runs.
-  expect(await view.find({ text: 'Opus 5.5' })).toBeTruthy()
+  expect(await view.find({ text: 'Opus 5.6' })).toBeTruthy()
   expect(await view.find({ key: 'stop-agent-t1' })).toBeTruthy()
   // The prompt, un-indented, cut to a dozen lines past 1200 characters until Show more.
   expect((await md())[0]).toBe(prompt)
@@ -1775,7 +1775,7 @@ phase('Extract')`
   // tool is its answer, and that call counts among its tools.
   await $.agent.spawn({
     tool_use_id: 'toolu_p', prompt: 'p', description: 'Review the diff', subagentType: 'general-purpose',
-    provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-5', background: false, fork: false,
+    provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-6', background: false, fork: false,
   })
   await $.turn.complete({ answer: 'ok', durationMs: 1000, isAborted: false, turnId: 't-agent-t2', agentId: 'agent-t2', reason: 'answer' })
   // (A finished card comes folded.) It opens in a pane of its own, beside the first agent's, which
@@ -1808,12 +1808,12 @@ phase('Extract')`
   // finds the meta there.
   await $.agent.spawn({
     tool_use_id: 'toolu_t', prompt: 'p', description: 'spec:groups', subagentType: 'general-purpose',
-    provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-5', background: false, fork: false,
+    provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-6', background: false, fork: false,
     workflow: { runId: 'wf_t', agentIndex: 2 },
   })
   expect(await pane.find({ key: 'head-wf_t-Spec' })).toBeTruthy()
   files[`${dir}/subagents/workflows/wf_t/agent-agent-t3.meta.json`] = JSON.stringify({ agentType: 'workflow-subagent', description: 'spec:groups', workflowPhase: 'Extract' })
-  for await (const _ of $.turn.step({ turnId: 't-agent-t3', index: 0, model: 'claude-opus-5-5', effort: 'high', messageCount: 1, agentId: 'agent-t3' })) { /* read on */ }
+  for await (const _ of $.turn.step({ turnId: 't-agent-t3', index: 0, model: 'claude-opus-5-6', effort: 'high', messageCount: 1, agentId: 'agent-t3' })) { /* read on */ }
   expect(await pane.find({ key: 'head-wf_t-Spec' })).toBeFalsy()
   expect(await pane.find({ key: 'head-wf_t-Extract' })).toBeTruthy()
 
@@ -1833,5 +1833,47 @@ phase('Extract')`
   expect((await failed.findAll({ type: 'Markdown' })).map(x => x.props.text)).toEqual(['Sort them by pane.', 'I could not sort them.'])
   expect(await failed.find({ text: 'No result — task failed' })).toBeTruthy()
   await failed.unmount()
+  await pane.unmount()
+})
+
+test('prices each long Haiku 5.5 request at its higher rates, and no other model\'s', async ($, on) => {
+  let clock = 1_000_000
+  let read = 0
+  on('clock.now', () => ({ value: (clock += 500) }))
+  on('process.run', NAP)
+  on('agent.spawn', (_$, e) => ({ model: e.description === 'opus' ? 'claude-opus-5-6' : 'claude-haiku-5-5', agentId: `agent-${e.description}` }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('turn.step', async function* (_$, e) {
+    yield { kind: 'text', index: 0, text: 'ok' }
+    const usage = { input_tokens: 1000, output_tokens: 100_000, cache_read_input_tokens: read, cache_creation_input_tokens: 9000, model: e.model }
+    return { turnId: e.turnId, index: e.index, answer: 'ok', toolUses: [], stopReason: 'end_turn', usage }
+  })
+  const props = { title: 'Workflows', isFocused: false, bodyColumns: 110 }
+  const pane = await $.ui.mount({ plugin: 'workflow-monitor', surface: 'terminal', component: 'Pane', requestId: 'workflow-monitor', props, viewport: { columns: 110, rows: 40 } })
+  const step = async (name: string, index: number, cacheRead: number) => {
+    read = cacheRead
+    const stream = $.turn.step({ turnId: `t-${name}`, index, model: name === 'opus' ? 'claude-opus-5-6' : 'claude-haiku-5-5', messageCount: 1, agentId: `agent-${name}` })
+    for await (const _ of stream) { /* drain */ }
+    await stream.result
+  }
+  const spawn = (description: string) => $.agent.spawn({
+    tool_use_id: `toolu_${description}`, prompt: 'p', description, subagentType: 'Explore',
+    provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-6', background: false, fork: false,
+  })
+  await spawn('haiku')
+  // A prompt of exactly 100,000 tokens is not a long one: 0.0001 + 0.05 + 0.001125 + 0.0009.
+  await step('haiku', 0, 90_000)
+  expect(await pane.find({ text: '$0.052' })).toBeTruthy()
+  // One token more is, all of it, output included: five times that, on top of the first.
+  await step('haiku', 1, 90_001)
+  expect(await pane.find({ text: '$0.31' })).toBeTruthy()
+  // Later short requests keep the base prices.
+  await step('haiku', 2, 90_000)
+  expect(await pane.find({ text: '$0.36' })).toBeTruthy()
+
+  await spawn('opus')
+  // 0.004 + 2 + 0.045 + 0.04 at Opus's one set of prices.
+  await step('opus', 0, 200_000)
+  expect(await pane.find({ text: '$2.09' })).toBeTruthy()
   await pane.unmount()
 })

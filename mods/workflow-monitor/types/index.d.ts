@@ -1,10 +1,15 @@
 export type AgentStatus = 'running' | 'done' | 'failed' | 'stopped'
 
-export type AgentUsage = {
+export type TokenCounts = {
   input: number
   output: number
   cacheRead: number
   cacheWrite: number
+}
+
+export type AgentUsage = TokenCounts & {
+  /** The part of it from requests with a long prompt, which some models charge more for; absent with none. */
+  long?: TokenCounts
 }
 
 export type AgentRow = {
